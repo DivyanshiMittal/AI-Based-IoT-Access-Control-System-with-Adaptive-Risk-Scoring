@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Anomaly Detection Dashboard</title>
+    <!-- 1. Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 2. Load Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns"></script>
+    <style>
+        /* Custom font */
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 text-gray-800">
+
+    <div class="container mx-auto p-4 md:p-8">
+        <header class="mb-8">
+            <h1 class="text-4xl font-bold text-indigo-600">AI Anomaly Detection Dashboard</h1>
+            <p class="text-xl text-gray-600">Live sensor data with AI-based anomaly and risk computation</p>
+        </header>
+
+        <!-- Main Chart: Anomaly Detection -->
+        <div class="bg-white p-6 rounded-lg shadow-lg mb-8">
+            <h2 class="text-2xl font-semibold mb-4">Sensor Value Over Time</h2>
+            <p class="mb-4 text-gray-600">The chart below visualizes the sensor readings. Data points identified as anomalies by the AI model are highlighted in <span class="font-bold text-red-500">red</span>.</p>
+            <canvas id="anomalyChart" height="100"></canvas>
+        </div>
+
+        <!-- Second Chart: Risk Score -->
+        <div class="bg-white p-6 rounded-lg shadow-lg">
+            <h2 class="text-2xl font-semibold mb-4">Anomaly Risk Score</h2>
+            <p class="mb-4 text-gray-600">This score is computed by the AI. A higher score indicates a higher probability of the data point being an anomaly.</p>
+            <canvas id="riskChart" height="100"></canvas>
+        </div>
+
+    </div>
+
+    <script>
+        (async function() {
+            try {
+                // 3. Fetch data from our Flask API
+                //    FIX: Use the full URL to prevent parsing errors.
+                const response = await fetch('http://127.0.0.1:5000/api/data');
+                if (!response.ok) {
+                    throw new Error(`HTTP error! status: ${response.status}`);
+                }
+                const data = await response.json();
+
+                // 4. Process data for the charts
+                const labels = []; // Timestamps
+                const sensorValues = [];
+                const riskScores = [];
+                
+                // Colors for the anomaly chart
+                const pointColors = [];
+                const normalColor = 'rgba(75, 192, 192, 0.6)';
+                const anomalyColor = 'rgba(255, 26, 104, 1)';
+                
+                // Colors for the risk chart
+                const riskBarColors = [];
+                const lowRiskColor = 'rgba(56, 189, 248, 0.6)'; // sky-400
+                const highRiskColor = 'rgba(249, 115, 22, 0.8)'; // orange-500
+
+                data.forEach(row => {
+                    labels.push(row.index);
+                    sensorValues.push(row.sensor_value);
+                    riskScores.push(row.risk_score);
+
+                    // Set point color based on anomaly flag
+                    if (row.anomaly === -1) {
+                        pointColors.push(anomalyColor);
+                    } else {
+                        pointColors.push(normalColor);
+                    }
+                    
+                    // Set risk bar color based on score
+                    if (row.risk_score > 0) {
+                        riskBarColors.push(highRiskColor);
+                    } else {
+                        riskBarColors.push(lowRiskColor);
+                    }
+                });
+
+                // 5. Render the Anomaly Chart
+                const ctxAnomaly = document.getElementById('anomalyChart').getContext('2d');
+                new Chart(ctxAnomaly, {
+                    type: 'line',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Sensor Value',
+                            data: sensorValues,
+                            borderColor: 'rgba(75, 192, 192, 0.2)',
+                            backgroundColor: pointColors, // Use dynamic colors for points
+                            pointRadius: 5,
+                            pointHoverRadius: 7,
+                            tension: 0.1
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: {
+                                type: 'time',
+                                time: {
+                                    unit: 'day'
+                                },
+                                title: {
+                                    display: true,
+                                    text: 'Date'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Sensor Value'
+                                }
+                            }
+                        },
+                        plugins: {
+                            tooltip: {
+                                callbacks: {
+                                    footer: function(tooltipItems) {
+                                        const index = tooltipItems[0].dataIndex;
+                                        const isAnomaly = data[index].anomaly === -1;
+                                        return isAnomaly ? 'Status: ANOMALY' : 'Status: Normal';
+                                    }
+                                }
+                            }
+                        }
+                    }
+                });
+                
+                // 6. Render the Risk Score Chart
+                const ctxRisk = document.getElementById('riskChart').getContext('2d');
+                new Chart(ctxRisk, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Risk Score',
+                            data: riskScores,
+                            backgroundColor: riskBarColors,
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        scales: {
+                            x: {
+                                type: 'time',
+                                time: {
+                                    unit: 'day'
+                                },
+                                title: {
+                                    display: true,
+                                    text: 'Date'
+                                }
+                            },
+                            y: {
+                                title: {
+                                    display: true,
+                                    text: 'Risk Score (Higher = More Anomalous)'
+                                }
+                            }
+                        }
+                    }
+                });
+
+            } catch (error) {
+                console.error("Failed to load dashboard data:", error);
+                document.body.innerHTML = `<div class="p-8 text-red-600"><h1>Error</h1><p>Could not load data from backend. Make sure the Flask server is running.</p><pre>${error.message}</pre></div>`;
+            }
+        })();
+    </script>
+</body>
+</html>
+
